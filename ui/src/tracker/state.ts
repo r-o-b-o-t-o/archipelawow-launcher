@@ -4,7 +4,16 @@ import { createMemo, createRoot, createSignal } from "solid-js";
 import { type TrackerHint, type TrackerItem, type TrackerSeed, type TrackerStatus, api } from "../lib/api";
 import { inLauncher, on } from "../lib/bridge";
 import { type Check, buildChecks, buildPrerequisites } from "./checks";
-import { LEVEL_UP, type Requirement, evaluate, explain, explainLocation, reachableRegions } from "./logic";
+import {
+	LEVEL_UP,
+	PROGRESSIVE_LEVEL_CAP,
+	type Requirement,
+	evaluate,
+	explain,
+	explainLocation,
+	levelItemCount,
+	reachableRegions,
+} from "./logic";
 import type { SlotData, TrackerData } from "./types";
 
 /**
@@ -20,10 +29,11 @@ const [items, setItems] = createSignal<TrackerItem[]>([]);
 const [checked, setChecked] = createSignal<ReadonlySet<number>>(new Set());
 const [hints, setHints] = createSignal<TrackerHint[]>([]);
 const [gender, setGender] = createSignal<number | null>(null);
+const [characterLevel, setCharacterLevel] = createSignal<number | null>(null);
 const [completedQuests, setCompletedQuests] = createSignal<ReadonlySet<number>>(new Set());
 const [data, setData] = createSignal<TrackerData | null>(null);
 
-export { gender, hints, items, seed, setData, status };
+export { characterLevel, gender, hints, items, seed, setData, status };
 
 let initialized: Promise<void> | undefined;
 
@@ -47,6 +57,7 @@ export function initTracker() {
 		on<number[]>("tracker.checked", (ids) => setChecked((current) => new Set([...current, ...ids])));
 		on<TrackerHint[]>("tracker.hints", (next) => setHints((current) => keepUnchanged(current, next)));
 		on<number | null>("tracker.gender", setGender);
+		on<number | null>("tracker.level", setCharacterLevel);
 		on<number[]>("tracker.completedQuests", (ids) => setCompletedQuests(new Set(ids)));
 		const [currentStatus, currentSeed] = await Promise.all([api.tracker.getStatus(), api.tracker.getSeed()]);
 		setStatus(currentStatus);
@@ -75,6 +86,7 @@ function applySeed(value: TrackerSeed | null) {
 	setChecked(new Set(value?.checked ?? []));
 	setHints(value?.hints ?? []);
 	setGender(value?.gender ?? null);
+	setCharacterLevel(value?.level ?? null);
 	setCompletedQuests(new Set(value?.completedQuests ?? []));
 }
 
@@ -90,8 +102,11 @@ const derived = createRoot(() => {
 		return result;
 	});
 
-	/** The character's level: Level Up counts are the levels past the one it starts at. */
-	const level = createMemo(() => (counts().get(LEVEL_UP) ?? 0) + 1);
+	/**
+	 * The character's level, as the game reports it. Until it does, the level items': their count is the levels past the
+	 * one the character starts at, or only how far it may go with a Progressive Level Cap.
+	 */
+	const level = createMemo(() => characterLevel() ?? levelItemCount(counts()) + 1);
 
 	const reachable = createMemo(() => {
 		const logic = slotData()?.logic;
@@ -105,7 +120,9 @@ const derived = createRoot(() => {
 	// that opens every level bracket up to the level cap, so only the check's own rule is left to hold.
 	const anyLevelCounts = createMemo(() => {
 		const slot = slotData();
-		return slot ? new Map(counts()).set(LEVEL_UP, slot.maxlevel - 1) : null;
+		return slot
+			? new Map(counts()).set(LEVEL_UP, slot.maxlevel - 1).set(PROGRESSIVE_LEVEL_CAP, slot.maxlevel - 1)
+			: null;
 	});
 
 	// Most quests share their rule with others, so each rule is evaluated once

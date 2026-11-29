@@ -36,6 +36,8 @@ export interface SlotData {
 	options: {
 		character_race: number;
 		character_class: number;
+		/** 0 Normal, 1 Shuffle Level-Ups, 2 Progressive Level Cap. Missing from seeds generated before the apworld sent it. */
+		randomize_level_ups?: number;
 	};
 	locations: {
 		achievements: LocationPairs;
@@ -54,7 +56,7 @@ export interface SlotData {
 		spells: LocationPairs;
 	};
 	items: {
-		/** The Level Up item. */
+		/** The Level Up item, or the Progressive Level Cap item when options.randomize_level_ups is 2. */
 		levels: number;
 		/** Item, WoW item id. */
 		items: [number, number][];

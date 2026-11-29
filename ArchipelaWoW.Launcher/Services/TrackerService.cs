@@ -43,6 +43,8 @@ public sealed record TrackerSeed(
     List<TrackerHint> Hints,
     // The character's, 0 male or 1 female, which the game writes to the slot's data storage when it connects
     int? Gender,
+    // The character's level, which the game writes there when it connects and on each level up
+    int? Level,
     // The quests the character has turned in, which the game writes there when it connects and on each one.
     // Replaced whole, never changed, so a snapshot can share it.
     List<int> CompletedQuests);
@@ -70,6 +72,7 @@ public sealed class TrackerService : IDisposable
     public event Action<List<long>>? LocationsChecked;
     public event Action<List<TrackerHint>>? HintsChanged;
     public event Action<int?>? GenderChanged;
+    public event Action<int?>? LevelChanged;
     public event Action<List<int>>? CompletedQuestsChanged;
 
     public TrackerSeed? Seed
@@ -190,6 +193,23 @@ public sealed class TrackerService : IDisposable
         var genderKey = session.DataStorage[Scope.Slot, "gender"];
         genderKey.OnValueChanged += (_, value, _) => SetGender(value.ToObject<int?>());
         _ = genderKey.GetAsync().ContinueWith(task => SetGender(task.Result.ToObject<int?>()), TaskContinuationOptions.OnlyOnRanToCompletion);
+        int? level = null;
+        void SetLevel(int? value)
+        {
+            lock (_lock)
+            {
+                if (_session != session || level == value)
+                    return;
+                level = value;
+                if (_seed == null)
+                    return;
+                _seed = _seed with { Level = value };
+                LevelChanged?.Invoke(value);
+            }
+        }
+        var levelKey = session.DataStorage[Scope.Slot, "level"];
+        levelKey.OnValueChanged += (_, value, _) => SetLevel(value.ToObject<int?>());
+        _ = levelKey.GetAsync().ContinueWith(task => SetLevel(task.Result.ToObject<int?>()), TaskContinuationOptions.OnlyOnRanToCompletion);
         List<int> completedQuests = [];
         void SetCompletedQuests(List<int>? value)
         {
@@ -231,6 +251,7 @@ public sealed class TrackerService : IDisposable
                 [.. session.Items.AllItemsReceived.Select(ToTrackerItem)],
                 [.. hints.Select(hint => ToTrackerHint(session, hint))],
                 gender,
+                level,
                 completedQuests);
             Status = TrackerStatus.Connected;
             Error = null;

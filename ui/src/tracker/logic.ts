@@ -9,6 +9,14 @@ type Counts = ReadonlyMap<string, number>;
 const has = (counts: Counts, item: string, count = 1) => (counts.get(item) ?? 0) >= count;
 
 export const LEVEL_UP = "Level Up";
+/** The level item of a seed whose level-ups come from experience, up to a cap each copy raises by one. */
+export const PROGRESSIVE_LEVEL_CAP = "Progressive Level Cap";
+
+/** A seed's rules ask for one of these, never both, and they count the same: the levels past the first. */
+const LEVEL_ITEMS = [LEVEL_UP, PROGRESSIVE_LEVEL_CAP];
+
+/** The levels the slot holds past the first, by whichever level item its seed uses. */
+export const levelItemCount = (counts: Counts) => Math.max(...LEVEL_ITEMS.map((item) => counts.get(item) ?? 0));
 
 export function evaluate(rule: Rule, counts: Counts): boolean {
 	switch (rule.rule) {
@@ -36,16 +44,18 @@ export function evaluate(rule: Rule, counts: Counts): boolean {
 	}
 }
 
-/** The Level Up count a rule asks for among the requirements that must all hold, if any. */
-function levelUpsOf(rule: Rule): number | undefined {
+/** The level item count a rule asks for among the requirements that must all hold, if any. */
+function levelUpsOf(rule: Rule): { item: string; count: number } | undefined {
 	switch (rule.rule) {
 		case "Has":
-			return rule.item_name === LEVEL_UP ? rule.count : undefined;
-		case "HasAllCounts":
-			return rule.item_counts.find(([item]) => item === LEVEL_UP)?.[1];
+			return LEVEL_ITEMS.includes(rule.item_name) ? { item: rule.item_name, count: rule.count } : undefined;
+		case "HasAllCounts": {
+			const found = rule.item_counts.find(([item]) => LEVEL_ITEMS.includes(item));
+			return found ? { item: found[0], count: found[1] } : undefined;
+		}
 		case "And": {
-			const counts = rule.children.map(levelUpsOf).filter((count) => count != null);
-			return counts.length > 0 ? Math.max(...counts) : undefined;
+			const levels = rule.children.map(levelUpsOf).filter((level) => level != null);
+			return levels.length > 0 ? levels.reduce((a, b) => (b.count > a.count ? b : a)) : undefined;
 		}
 		default:
 			return undefined;
@@ -59,7 +69,7 @@ function levelUpsOf(rule: Rule): number | undefined {
  */
 function isOpen(rule: Rule, counts: Counts): boolean {
 	const levelUps = levelUpsOf(rule);
-	return levelUps != null ? has(counts, LEVEL_UP, levelUps) : evaluate(rule, counts);
+	return levelUps != null ? has(counts, levelUps.item, levelUps.count) : evaluate(rule, counts);
 }
 
 /** The regions the slot can reach. */
@@ -90,9 +100,9 @@ export interface Requirement {
 	children?: Requirement[];
 }
 
-/** How an item reads in a requirement: Level Up counts are the character's level, minus the one it starts at. */
+/** How an item reads in a requirement: level item counts are the character's level, minus the one it starts at. */
 function itemRequirement(item: string, count: number): string {
-	if (item === LEVEL_UP) return `Level ${count + 1}`;
+	if (LEVEL_ITEMS.includes(item)) return `Level ${count + 1}`;
 	return count > 1 ? `${item} ×${count}` : item;
 }
 
@@ -178,7 +188,7 @@ export function explainLocation(logic: Logic, location: number, counts: Counts, 
 				met: false,
 				children:
 					levelUps != null
-						? explain({ rule: "Has", item_name: LEVEL_UP, count: levelUps }, counts)
+						? explain({ rule: "Has", item_name: levelUps.item, count: levelUps.count }, counts)
 						: explain(logic.rules[entrance], counts),
 			};
 		});

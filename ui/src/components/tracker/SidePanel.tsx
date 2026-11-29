@@ -3,7 +3,17 @@ import { For, type JSX, Match, Show, Switch, createMemo, createSignal } from "so
 import { type Check, SHOP_ICON, type SideGroup, levelIcon } from "../../tracker/checks";
 import { FALLBACK_ICON, asset, iconUrl } from "../../tracker/data";
 import { explain } from "../../tracker/logic";
-import { checkRegion, checkState, counts, gender, items, level, seed, slotData } from "../../tracker/state";
+import {
+	characterLevel,
+	checkRegion,
+	checkState,
+	counts,
+	gender,
+	items,
+	level,
+	seed,
+	slotData,
+} from "../../tracker/state";
 import type { TrackerData } from "../../tracker/types";
 import { ProgressBar } from "../ui";
 import CheckList from "./CheckList";
@@ -118,6 +128,8 @@ function Summary(props: { data: TrackerData }) {
 	const slot = () => slotData()!;
 	const race = () => slot().options.character_race;
 	const characterClass = () => slot().options.character_class;
+	// With a Progressive Level Cap the level items only say how far the character may go, until the game reports its level
+	const levelCapOnly = () => slot().options.randomize_level_ups === 2 && characterLevel() == null;
 
 	const goal = createMemo(() => {
 		const logic = slot().logic;
@@ -154,8 +166,8 @@ function Summary(props: { data: TrackerData }) {
 				<div class="min-w-0">
 					<div class="truncate font-display text-zinc-100">{seed()?.playerName}</div>
 					<div class="truncate text-[13px] text-zinc-400">
-						{props.data.characters.races[race()]?.name} {props.data.characters.classes[characterClass()]},
-						level <span class="text-zinc-200">{level()}</span>
+						{props.data.characters.races[race()]?.name} {props.data.characters.classes[characterClass()]},{" "}
+						{levelCapOnly() ? "level cap" : "level"} <span class="text-zinc-200">{level()}</span>
 						<span class="text-zinc-500"> / {slot().maxlevel}</span>
 					</div>
 				</div>
