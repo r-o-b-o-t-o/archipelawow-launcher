@@ -11,17 +11,18 @@ import {
 	evaluate,
 	explain,
 	explainLocation,
+	levelAskedBy,
 	levelItemCount,
 	reachableRegions,
 } from "./logic";
 import type { SlotData, TrackerData } from "./types";
 
 /**
- * Checked, in logic, doable out of logic, out of logic, or unknown for a seed without rules. And for a spell's
- * trainer, in logic elsewhere: at another of its trainers but not this one. A prerequisite is in logic when the
- * character can do it now, out of logic otherwise.
+ * Checked, in logic, in logic at a level the character has yet to reach, doable out of logic, out of logic, or unknown
+ * for a seed without rules. And for a spell's trainer, in logic elsewhere: at another of its trainers but not this one.
+ * A prerequisite is in logic when the character can do it now, out of logic otherwise.
  */
-export type CheckState = "checked" | "available" | "sequenceBreak" | "elsewhere" | "blocked" | "unknown";
+export type CheckState = "checked" | "available" | "levelUp" | "sequenceBreak" | "elsewhere" | "blocked" | "unknown";
 
 const [status, setStatus] = createSignal<TrackerStatus>({ status: "disconnected", error: null });
 const [seed, setSeed] = createSignal<TrackerSeed | null>(null);
@@ -149,8 +150,18 @@ const derived = createRoot(() => {
 	const prerequisites = createMemo<Check[]>(() => prerequisiteQuests().prerequisites);
 	const openedBy = createMemo(() => prerequisiteQuests().openedBy);
 
+	/** The level the entrances into each region ask for, by region. */
+	const regionLevels = createMemo(() => {
+		const logic = slotData()?.logic;
+		const result = new Map<number, number>();
+		for (const [, to, rule] of logic?.entrances ?? [])
+			result.set(to, Math.max(result.get(to) ?? 1, levelAskedBy(logic!.rules[rule])));
+		return result;
+	});
+
 	const states = createMemo(() => {
 		const done = checked();
+		const reported = characterLevel();
 		const regions = reachable();
 		const results = ruleResults();
 		const logic = slotData()?.logic;
@@ -164,7 +175,13 @@ const derived = createRoot(() => {
 			const entry = locationLogic().get(check.id);
 			if (done.has(check.id)) return "checked";
 			if (!regions || !entry) return "unknown";
-			if (results[entry.rule] && regions.has(entry.region)) return "available";
+			if (results[entry.rule] && regions.has(entry.region)) {
+				// In logic only means the level items allow the level: with a Progressive Level Cap, not that it's reached
+				const asked = Math.max(regionLevels().get(entry.region) ?? 1, levelAskedBy(logic!.rules[entry.rule]));
+				// A level check is earned by the experience of the level below it
+				const needed = check.group === "levels" ? asked - 1 : Math.min(asked, check.doableLevel ?? asked);
+				return reported != null && reported < needed ? "levelUp" : "available";
+			}
 			if (check.doableLevel != null && level() >= check.doableLevel && holdsAtAnyLevel(entry.rule))
 				return "sequenceBreak";
 			return "blocked";

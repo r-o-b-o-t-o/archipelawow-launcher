@@ -37,8 +37,8 @@ interface Target {
 /** A marker's colour, split between the states of the checks it holds that are left to do. */
 export function markerBackground(checks: Check[]) {
 	const states = new Set(checks.map(checkStateAt));
-	const left = (["available", "sequenceBreak", "elsewhere", "blocked", "unknown"] as const).filter((state) =>
-		states.has(state),
+	const left = (["available", "levelUp", "sequenceBreak", "elsewhere", "blocked", "unknown"] as const).filter(
+		(state) => states.has(state),
 	);
 	if (left.length <= 1) return stateColors[left[0] ?? "checked"];
 	const slice = 100 / left.length;

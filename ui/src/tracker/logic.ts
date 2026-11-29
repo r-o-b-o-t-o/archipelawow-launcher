@@ -62,6 +62,9 @@ function levelUpsOf(rule: Rule): { item: string; count: number } | undefined {
 	}
 }
 
+/** The level a rule asks for among the requirements that must all hold: 1 when it asks for none. */
+export const levelAskedBy = (rule: Rule) => (levelUpsOf(rule)?.count ?? 0) + 1;
+
 /**
  * Whether an entrance is open. The apworld's entrances all lead into a level bracket and also ask for its zones, the
  * class's abilities and the riding ranks, which pace the seed rather than keep the character out: unlike Archipelago,

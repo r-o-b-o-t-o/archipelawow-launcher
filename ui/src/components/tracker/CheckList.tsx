@@ -19,11 +19,12 @@ import { stateColors, stateLabels } from "./checkStates";
 
 const stateOrder: Record<CheckState, number> = {
 	available: 0,
-	unknown: 1,
-	sequenceBreak: 2,
-	elsewhere: 3,
-	blocked: 4,
-	checked: 5,
+	levelUp: 1,
+	unknown: 2,
+	sequenceBreak: 3,
+	elsewhere: 4,
+	blocked: 5,
+	checked: 6,
 };
 
 /**
